@@ -187,7 +187,7 @@ Requires:
 
 ## License
 
-This project is provided as-is for personal and educational use.
+This project is licensed under the MIT License; see [LICENSE](LICENSE).
 
 ## Contributing
 
