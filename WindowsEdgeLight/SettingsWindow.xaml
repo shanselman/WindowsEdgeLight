@@ -135,6 +135,13 @@
                     </Grid>
                 </Border>
 
+                <CheckBox
+                    x:Name="TypingRevealCheckBox"
+                    Margin="0,0,0,16"
+                    Content="Automatically reveal where I'm typing"
+                    ToolTip="Reveal the typing caret near the edge light, then fade after inactivity. Support depends on the other app."
+                    Click="TypingReveal_Click" />
+
                 <!-- Exclude from Capture -->
                 <Border
                     Margin="0,0,0,12"

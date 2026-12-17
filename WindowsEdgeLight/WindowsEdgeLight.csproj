@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>ringlight_cropped.ico</ApplicationIcon>
     
     <!-- Assembly Information -->
@@ -43,6 +44,7 @@
   <ItemGroup>
 
     <PackageReference Include="Updatum" Version="1.2.1" />
+    <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.269" PrivateAssets="all" />
 
   </ItemGroup>
 

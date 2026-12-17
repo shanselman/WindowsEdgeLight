@@ -1,0 +1,5 @@
+CoCreateInstance
+CUIAutomation8
+IUIAutomation2
+IUIAutomationTextPattern2
+SafeArrayDestroy

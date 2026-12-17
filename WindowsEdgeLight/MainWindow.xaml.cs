@@ -46,6 +46,10 @@ public partial class MainWindow : Window
     
     // Application settings
     private AppSettings settings = new AppSettings();
+    private TypingRevealTracker? typingTracker;
+    private DispatcherTimer? revealTimer;
+    private int pointerX, pointerY;
+    private (int X, int Y, System.Windows.Point? Caret, double Strength)? lastRevealState;
 
     private class MonitorWindowContext
     {
@@ -309,7 +313,7 @@ Version {version}";
         SetupWindow();
         CreateFrameGeometry();
         CreateControlWindow();
-        
+
         var hwnd = new WindowInteropHelper(this).Handle;
         int extendedStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
         SetWindowLong(hwnd, GWL_EXSTYLE, extendedStyle | WS_EX_TRANSPARENT | WS_EX_LAYERED);
@@ -335,7 +339,19 @@ Version {version}";
             EdgeLightBorder.Visibility = Visibility.Collapsed;
         }
 
+        typingTracker = new TypingRevealTracker(message => Dispatcher.BeginInvoke(() =>
+            notifyIcon?.ShowBalloonTip(5000, "Windows Edge Light typing reveal", message, ToolTipIcon.Warning)));
+        typingTracker.SampleChanged += TypingSampleChanged;
+        revealTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render,
+            (_, _) =>
+            {
+                RenderReveals();
+                if (!settings.TypingRevealEnabled || !isLightOn || typingTracker.Sample == null)
+                    revealTimer?.Stop();
+            }, Dispatcher);
+        UpdateTypingRevealTracking();
         UpdateCursorPolling();
+        RenderReveals(force: true);
     }
 
     private void RegisterGlobalHotKeys(IntPtr hwnd)
@@ -374,12 +390,13 @@ Version {version}";
         if (isLightOn)
         {
             lastCursorPos = new POINT { x = int.MinValue, y = int.MinValue };
+            CursorPollTimer_Tick(null, EventArgs.Empty);
             cursorPollTimer.Start();
         }
         else
         {
             cursorPollTimer.Stop();
-            ClearHoverHoles();
+            ClearRevealHoles();
         }
     }
 
@@ -391,15 +408,19 @@ Version {version}";
         }
 
         lastCursorPos = pos;
-        HandleMouseMove(pos.x, pos.y);
+        pointerX = pos.x;
+        pointerY = pos.y;
+        RenderReveals();
     }
 
-    private void ClearHoverHoles()
+    private void ClearRevealHoles()
     {
         GlowHost.Clip = null;
+        GlowHost.OpacityMask = null;
         foreach (var ctx in additionalMonitorWindows)
         {
             ctx.GlowHost.Clip = null;
+            ctx.GlowHost.OpacityMask = null;
         }
     }
 
@@ -424,7 +445,31 @@ Version {version}";
         return Math.Clamp(value, min, max);
     }
 
-    private void HandleMouseMove(int screenX, int screenY)
+    private void TypingSampleChanged()
+    {
+        if (!Dispatcher.HasShutdownStarted)
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (IsVisible && isLightOn)
+                    revealTimer?.Start();
+            });
+    }
+
+    private void RenderReveals(bool force = false)
+    {
+        long now = Environment.TickCount64;
+        var sample = settings.TypingRevealEnabled && isLightOn ? typingTracker?.Sample : null;
+        System.Windows.Point? caret = sample != null && now - sample.CapturedAt <= RevealPolicy.MaximumSampleAge
+            ? sample.Center : null;
+        double strength = caret != null ? RevealPolicy.Strength(now, sample!.LastActivity) : 0;
+        var state = (pointerX, pointerY, caret, strength);
+        if (!force && lastRevealState == state)
+            return;
+        lastRevealState = state;
+        UpdateRevealGeometry(pointerX, pointerY, caret, strength);
+    }
+
+    private void UpdateRevealGeometry(int screenX, int screenY, System.Windows.Point? caret, double strength)
     {
         if (!isLightOn)
         {
@@ -436,12 +481,12 @@ Version {version}";
             var screen = GetCurrentScreen();
             if (screen != null)
             {
-                ApplyHoverHole(
+                ApplyRevealHoles(
                     screenX, screenY,
                     screen,
                     _dpiScaleX, _dpiScaleY,
                     frameOuterRect.Value, frameInnerRect.Value,
-                    GlowHost);
+                    GlowHost, caret, strength);
             }
         }
 
@@ -449,12 +494,12 @@ Version {version}";
         {
             try
             {
-                ApplyHoverHole(
+                ApplyRevealHoles(
                     screenX, screenY,
                     ctx.Screen,
                     ctx.DpiScaleX, ctx.DpiScaleY,
                     ctx.FrameOuterRect, ctx.FrameInnerRect,
-                    ctx.GlowHost);
+                    ctx.GlowHost, caret, strength);
             }
             catch (InvalidOperationException)
             {
@@ -463,14 +508,13 @@ Version {version}";
         }
     }
 
-    // The hole is a Clip on the glow host, outside the cached (blurred) glow,
-    // so moving it only recomposites the cached bitmap instead of re-running the blur.
-    private static void ApplyHoverHole(
+    // Both reveal effects stay outside the cached blur. Keep the mutable clip for mouse-only movement.
+    private static void ApplyRevealHoles(
         int screenX, int screenY,
         Screen screen,
         double dpiScaleX, double dpiScaleY,
         Rect frameOuterRect, Rect frameInnerRect,
-        UIElement glowHost)
+        FrameworkElement glowHost, System.Windows.Point? caret, double strength)
     {
         // Manual coordinate calculation to avoid PointFromScreen issues across monitors/DPIs
         // We positioned the window using dpiScaleX/Y relative to the screen WorkingArea.
@@ -490,13 +534,28 @@ Version {version}";
             frameInnerRect.Height - (holeRadius * 2));
 
         bool nearFromInside = frameInnerRect.Contains(windowPt) && !innerProximityRect.Contains(windowPt);
+        bool overFrame = inFrameBand || nearFromInside;
 
-        if (!(inFrameBand || nearFromInside))
+        if (caret is { } screenPoint && strength > 0 && glowHost.ActualWidth > 0 && glowHost.ActualHeight > 0)
         {
-            if (glowHost.Clip != null)
+            var localCaret = RevealPolicy.ToLocal(screenPoint, screen.WorkingArea.X, screen.WorkingArea.Y, dpiScaleX, dpiScaleY);
+            if (frameOuterRect.Contains(localCaret) && !innerProximityRect.Contains(localCaret))
             {
                 glowHost.Clip = null;
+                glowHost.OpacityMask = RevealMask.Create(
+                    new System.Windows.Size(glowHost.ActualWidth, glowHost.ActualHeight),
+                    overFrame ? windowPt : null, localCaret, HoleDiameter, strength);
+                return;
             }
+        }
+
+        if (glowHost.OpacityMask != null)
+            glowHost.OpacityMask = null;
+
+        if (!overFrame)
+        {
+            if (glowHost.Clip != null)
+                glowHost.Clip = null;
             return;
         }
 
@@ -552,6 +611,7 @@ Version {version}";
         double holeRadius = HoleDiameter / 2.0;
         frameOuterRect = new Rect(pathOffsetX - holeRadius, pathOffsetY - holeRadius, width + holeRadius * 2, height + holeRadius * 2);
         frameInnerRect = new Rect(pathOffsetX + frameThickness + holeRadius, pathOffsetY + frameThickness + holeRadius, width - (frameThickness * 2) - holeRadius * 2, height - (frameThickness * 2) - holeRadius * 2);
+        RenderReveals(force: true);
     }
 
     private IntPtr HwndHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -616,11 +676,18 @@ Version {version}";
                 }
             }
         }
+        RenderReveals(force: true);
     }
 
     protected override void OnClosed(EventArgs e)
     {
         cursorPollTimer.Stop();
+        revealTimer?.Stop();
+        if (typingTracker != null)
+        {
+            typingTracker.SampleChanged -= TypingSampleChanged;
+            typingTracker.Dispose();
+        }
         
         var hwnd = new WindowInteropHelper(this).Handle;
         UnregisterHotKey(hwnd, HOTKEY_TOGGLE);
@@ -666,6 +733,9 @@ Version {version}";
         
         // Update all additional monitor windows
         UpdateAdditionalMonitorWindows();
+        UpdateTypingRevealTracking();
+        RenderReveals(force: true);
+
         settings.IsLightOn = isLightOn;
         settings.Save();
         UpdateTrayLightStateText();
@@ -881,6 +951,7 @@ Version {version}";
         
         // An explicit monitor switch should bring the controls to the selected monitor.
         ResetControlWindowPosition();
+        RenderReveals(force: true);
     }
 
     [DllImport("user32.dll", SetLastError = true)]
@@ -933,6 +1004,7 @@ Version {version}";
             ctx.Window.Close();
         }
         additionalMonitorWindows.Clear();
+        RenderReveals(force: true);
     }
 
     private MonitorWindowContext CreateMonitorWindow(Screen screen)
@@ -1078,6 +1150,7 @@ Version {version}";
                     UpdateMonitorGeometry(ctx);
                 }
             }
+            RenderReveals(force: true);
         };
 
         window.DpiChanged += (s, dpiArgs) =>
@@ -1123,6 +1196,7 @@ Version {version}";
         
         ctx.FrameOuterRect = new Rect(ctx.PathOffsetX - holeRadius, ctx.PathOffsetY - holeRadius, width + holeRadius * 2, height + holeRadius * 2);
         ctx.FrameInnerRect = new Rect(ctx.PathOffsetX + frameThickness + holeRadius, ctx.PathOffsetY + frameThickness + holeRadius, width - (frameThickness * 2) - holeRadius * 2, height - (frameThickness * 2) - holeRadius * 2);
+        RenderReveals(force: true);
     }
 
     public bool IsShowingOnAllMonitors()
@@ -1178,6 +1252,26 @@ Version {version}";
 
     public bool GetIsToggleButtonVisible() => settings.ShowToggleButton;
 
+    public bool IsTypingRevealEnabled() => settings.TypingRevealEnabled;
+
+    public void SetTypingRevealEnabled(bool enabled)
+    {
+        settings.TypingRevealEnabled = enabled;
+        settings.Save();
+        UpdateTypingRevealTracking();
+        RenderReveals(force: true);
+    }
+
+    private void UpdateTypingRevealTracking()
+    {
+        bool enabled = settings.TypingRevealEnabled && isLightOn;
+        typingTracker?.SetEnabled(enabled);
+        if (enabled)
+            revealTimer?.Start();
+        else
+            revealTimer?.Stop();
+    }
+
     public bool GetIsBrightnessButtonsVisible() => settings.ShowBrightnessButtons;
 
     public bool GetIsColorTempButtonsVisible() => settings.ShowColorTempButtons;
@@ -1221,6 +1315,7 @@ Version {version}";
         
         // Update which monitor we're actually on
         UpdateCurrentMonitorIndex();
+        RenderReveals(force: true);
     }
 
     private void Window_LocationChanged(object? sender, EventArgs e)
@@ -1230,6 +1325,7 @@ Version {version}";
         
         // Update which monitor we're actually on
         UpdateCurrentMonitorIndex();
+        RenderReveals(force: true);
     }
 
     private void UpdateCurrentMonitorIndex()
