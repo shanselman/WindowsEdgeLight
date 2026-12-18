@@ -135,12 +135,36 @@
                     </Grid>
                 </Border>
 
-                <CheckBox
-                    x:Name="TypingRevealCheckBox"
-                    Margin="0,0,0,16"
-                    Content="Automatically reveal where I'm typing"
-                    ToolTip="Reveal the typing caret near the edge light, then fade after inactivity. Support depends on the other app."
-                    Click="TypingReveal_Click" />
+                <!-- Exclude from Capture -->
+                <Border
+                    Margin="0,0,0,12"
+                    Padding="16"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock FontWeight="SemiBold" Text="💬 Reveal where I'm typing" />
+                                            <TextBlock
+                                Margin="0,4,0,0"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap"
+                                Text="Reveal the typing caret near the edge light, then fade after inactivity." />
+                                        </StackPanel>
+                                        <CheckBox
+                            x:Name="TypingRevealCheckBox"
+                            Grid.Column="1"
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Click="TypingReveal_Click" />
+                    </Grid>
+                </Border>
 
                 <!-- Exclude from Capture -->
                 <Border
