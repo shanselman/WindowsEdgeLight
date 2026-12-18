@@ -47,6 +47,12 @@ WindowsEdgeLight/
 │   ├── MainWindow.xaml         # Main UI layout
 │   ├── MainWindow.xaml.cs      # Application logic
 │   ├── AssemblyInfo.cs
+│   ├── TypingVisibility/       # Typing activity, caret detection, and reveal masks
+│   │   ├── TypingRevealTracker.cs
+│   │   ├── CaretNative.cs
+│   │   ├── AutomationCaretWorker.cs
+│   │   ├── RevealPolicy.cs
+│   │   └── RevealMask.cs
 │   ├── ringlight_cropped.ico   # Application icon
 │   └── WindowsEdgeLight.csproj # Project file
 ├── .gitignore
@@ -306,7 +312,31 @@ However, WPF was chosen for:
 
 ### Testing
 
-Currently no automated tests. Manual testing checklist:
+Run the Windows-only reveal regression suite from the repository root:
+
+```powershell
+dotnet test WindowsEdgeLight.Tests\WindowsEdgeLight.Tests.csproj -c Debug
+```
+
+The suite covers typing activity classification, inactivity/fade policy, stale
+result rejection, per-monitor coordinates, settings compatibility, and rendered
+pixel transparency (including shadow removal and independent overlapping holes).
+
+Typing reveal implementation files live in `WindowsEdgeLight\TypingVisibility`
+and retain the `WindowsEdgeLight` namespace.
+
+Typing reveal uses a dedicated message-loop thread for keyboard/WinEvent hooks
+and native caret sampling, and one windowless MTA worker for UI Automation.
+Provider queries are coalesced, time-limited, and rejected when stale or from a
+previous focus generation. UI Automation is not polled while typing is inactive.
+The tracker never translates keyboard input into text or reads text ranges.
+`Microsoft.Windows.CsWin32` is a build-only source generator for native COM
+bindings. `WindowsEdgeLight.csproj` lists the required APIs and writes the
+generator's `NativeMethods.txt` input under `obj` during the build.
+See [CsWin32](https://github.com/microsoft/CsWin32) and Microsoft's
+[UI Automation threading guidance](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-threading).
+
+Manual testing checklist:
 
 - [ ] Edge light displays on primary monitor
 - [ ] Respects taskbar area
@@ -317,6 +347,19 @@ Currently no automated tests. Manual testing checklist:
 - [ ] Can close from tray/taskbar
 - [ ] Works on different DPI settings
 - [ ] Works in multi-monitor setup
+- [ ] Typing near each edge reveals the caret in native, browser, and custom editors; record unsupported controls
+- [ ] Typing hole holds for 1.5 seconds, fades over 250 ms, and reopens immediately with new typing
+- [ ] Pointer and typing holes coexist on the same/different monitors; overlap and mouse departure do not refill either hole
+- [ ] Hole removes glow as well as frame fill; typing fade does not change overall brightness or pointer reveal
+- [ ] Focus changes, invalid caret data, light/feature toggles, and application exit clear typing state
+- [ ] Fixed 140-DIP pointer and typing holes remain aligned through monitor switching, negative monitor origins, and mixed 100%/150%/200% DPI
+- [ ] IME/AltGr, line wrapping, empty fields, deletion, and key repeat work where supported; navigation, shortcuts, and blinking do not extend activity
+- [ ] Slow/inaccessible providers do not freeze the overlay or delay typing; existing capture exclusion still works
+
+The automated suite does not establish support in every third-party application
+or validate physical mixed-monitor hardware. Runtime support for elevated apps,
+secure desktops, speech input, and virtual keyboards is best-effort under the
+unchanged `asInvoker`/`uiAccess=false` manifest.
 
 ---
 

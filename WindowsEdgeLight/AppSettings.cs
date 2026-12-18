@@ -36,6 +36,8 @@ public class AppSettings
     /// </summary>
     public bool IsLightOn { get; set; } = true;
 
+    public bool TypingRevealEnabled { get; set; } = true;
+
     /// <summary>
     /// Brightness/opacity of the edge light, in the range [0.2, 1.0]
     /// </summary>

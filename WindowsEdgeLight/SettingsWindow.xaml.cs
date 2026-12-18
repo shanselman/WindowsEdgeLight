@@ -23,6 +23,8 @@ public partial class SettingsWindow : Window
         ShowMonitorControlsCheckBox.IsChecked = mainWindow.GetIsControlMonitorsButtonVisible();
         ShowToggleCheckBox.IsChecked = mainWindow.GetIsToggleButtonVisible();
 
+        TypingRevealCheckBox.IsChecked = mainWindow.IsTypingRevealEnabled();
+
         UpdateBrightnessLabel();
         UpdateColorTempLabel();
 
@@ -105,6 +107,12 @@ public partial class SettingsWindow : Window
         {
             mainWindow.ToggleExcludeFromCapture();
         }
+    }
+
+    private void TypingReveal_Click(object sender, RoutedEventArgs e)
+    {
+        if (isInitializing) return;
+        mainWindow.SetTypingRevealEnabled(TypingRevealCheckBox.IsChecked == true);
     }
 
     private void UpdateBrightnessLabel()

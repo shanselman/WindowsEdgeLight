@@ -14,19 +14,40 @@ namespace WindowsEdgeLight;
 
 public partial class MainWindow : Window
 {
-    private bool isLightOn = true;
-    private double currentOpacity = 1.0;  // Full brightness by default
     private const double OpacityStep = 0.15;
     private const double MinOpacity = 0.2;
     private const double MaxOpacity = 1.0;
-	
+    private const double ColorTempStep = 0.1;
+    private const double MinColorTemp = 0.0;
+    private const double MaxColorTemp = 1.0;
+    private const int HOTKEY_TOGGLE = 1;
+    private const int HOTKEY_BRIGHTNESS_UP = 2;
+    private const int HOTKEY_BRIGHTNESS_DOWN = 3;
+    private const int SM_CXSCREEN = 0;
+    private const int SM_CYSCREEN = 1;
+    private const uint WDA_NONE = 0x00000000;
+    private const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
+    private const int MDT_EFFECTIVE_DPI = 0;
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
+    private const double HoleDiameter = 140;
+    private const uint MOD_CONTROL = 0x0002;
+    private const uint MOD_SHIFT = 0x0004;
+    private const uint VK_L = 0x4C;
+    private const uint VK_UP = 0x26;
+    private const uint VK_DOWN = 0x28;
+    private const uint SWP_NOZORDER = 0x0004;
+    private const uint SWP_NOACTIVATE = 0x0010;
+    private const uint SWP_FRAMECHANGED = 0x0020;
+    private const int GWL_EXSTYLE = -20;
+    private const int WS_EX_TRANSPARENT = 0x00000020;
+    private const int WS_EX_LAYERED = 0x00080000;
+
+    private bool isLightOn = true;
+    private double currentOpacity = 1.0;  // Full brightness by default
 
     // Color temperature ("cool" blue-ish to "warm" amber-ish)
     // We'll model this as a simple 0-1 slider where 0 = coolest, 1 = warmest.
     private double _colorTemperature = 0.5;
-    private const double ColorTempStep = 0.1;
-    private const double MinColorTemp = 0.0;
-    private const double MaxColorTemp = 1.0;
 
     // DPI Scale
     private double _dpiScaleX = 1.0;
@@ -46,21 +67,10 @@ public partial class MainWindow : Window
     
     // Application settings
     private AppSettings settings = new AppSettings();
-
-    private class MonitorWindowContext
-    {
-        public Window Window { get; set; } = null!;
-        public Screen Screen { get; set; } = null!;
-        public System.Windows.Shapes.Path BorderPath { get; set; } = null!;
-        public System.Windows.Controls.Grid GlowHost { get; set; } = null!;
-        public Geometry BaseGeometry { get; set; } = null!;
-        public Rect FrameOuterRect { get; set; }
-        public Rect FrameInnerRect { get; set; }
-        public double PathOffsetX { get; set; }
-        public double PathOffsetY { get; set; }
-        public double DpiScaleX { get; set; } = 1.0;
-        public double DpiScaleY { get; set; } = 1.0;
-    }
+    private TypingRevealTracker? typingTracker;
+    private DispatcherTimer? revealTimer;
+    private int pointerX, pointerY;
+    private (int X, int Y, System.Windows.Point? Caret, double Strength)? lastRevealState;
 
     // Monitor management
     private int currentMonitorIndex = 0;
@@ -68,54 +78,10 @@ public partial class MainWindow : Window
     private bool showOnAllMonitors = false;
     private List<MonitorWindowContext> additionalMonitorWindows = new List<MonitorWindowContext>();
 
-    // Global hotkey IDs
-    private const int HOTKEY_TOGGLE = 1;
-    private const int HOTKEY_BRIGHTNESS_UP = 2;
-    private const int HOTKEY_BRIGHTNESS_DOWN = 3;
-
-    [DllImport("user32.dll")]
-    private static extern int GetSystemMetrics(int nIndex);
-    private const int SM_CXSCREEN = 0;
-    private const int SM_CYSCREEN = 1;
-
-    [DllImport("user32.dll")]
-    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
-    
-    [DllImport("user32.dll")]
-    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
-    
-    private const uint WDA_NONE = 0x00000000;
-    private const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
-    
-    [DllImport("shcore.dll")]
-    private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
-    
-    private const int MDT_EFFECTIVE_DPI = 0;
-    private const uint MONITOR_DEFAULTTONEAREST = 2;
-    
-    [StructLayout(LayoutKind.Sequential)]
-    private struct POINT
-    {
-        public int x;  // lowercase to match existing usage
-        public int y;
-    }
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetCursorPos(out POINT lpPoint);
-
     // Polling the cursor (instead of a WH_MOUSE_LL hook) keeps our UI thread out of
     // the system-wide mouse input path, so rendering here can never lag other apps.
     private readonly DispatcherTimer cursorPollTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private POINT lastCursorPos = new() { x = int.MinValue, y = int.MinValue };
-
-    private const double HoleDiameter = 140;
 
     private Rect? frameOuterRect;
     private Rect? frameInnerRect;
@@ -124,12 +90,6 @@ public partial class MainWindow : Window
 
     private static readonly MediaColor CoolColor = MediaColor.FromRgb(220, 235, 255);
     private static readonly MediaColor WarmColor = MediaColor.FromRgb(255, 220, 180);
-
-    private const uint MOD_CONTROL = 0x0002;
-    private const uint MOD_SHIFT = 0x0004;
-    private const uint VK_L = 0x4C;
-    private const uint VK_UP = 0x26;
-    private const uint VK_DOWN = 0x28;
 
     public MainWindow()
     {
@@ -309,7 +269,7 @@ Version {version}";
         SetupWindow();
         CreateFrameGeometry();
         CreateControlWindow();
-        
+
         var hwnd = new WindowInteropHelper(this).Handle;
         int extendedStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
         SetWindowLong(hwnd, GWL_EXSTYLE, extendedStyle | WS_EX_TRANSPARENT | WS_EX_LAYERED);
@@ -335,7 +295,19 @@ Version {version}";
             EdgeLightBorder.Visibility = Visibility.Collapsed;
         }
 
+        typingTracker = new TypingRevealTracker(message => Dispatcher.BeginInvoke(() =>
+            notifyIcon?.ShowBalloonTip(5000, "Windows Edge Light typing reveal", message, ToolTipIcon.Warning)));
+        typingTracker.SampleChanged += TypingSampleChanged;
+        revealTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render,
+            (_, _) =>
+            {
+                RenderReveals();
+                if (!settings.TypingRevealEnabled || !isLightOn || typingTracker.Sample == null)
+                    revealTimer?.Stop();
+            }, Dispatcher);
+        UpdateTypingRevealTracking();
         UpdateCursorPolling();
+        RenderReveals(force: true);
     }
 
     private void RegisterGlobalHotKeys(IntPtr hwnd)
@@ -374,12 +346,13 @@ Version {version}";
         if (isLightOn)
         {
             lastCursorPos = new POINT { x = int.MinValue, y = int.MinValue };
+            CursorPollTimer_Tick(null, EventArgs.Empty);
             cursorPollTimer.Start();
         }
         else
         {
             cursorPollTimer.Stop();
-            ClearHoverHoles();
+            ClearRevealHoles();
         }
     }
 
@@ -391,15 +364,19 @@ Version {version}";
         }
 
         lastCursorPos = pos;
-        HandleMouseMove(pos.x, pos.y);
+        pointerX = pos.x;
+        pointerY = pos.y;
+        RenderReveals();
     }
 
-    private void ClearHoverHoles()
+    private void ClearRevealHoles()
     {
         GlowHost.Clip = null;
+        GlowHost.OpacityMask = null;
         foreach (var ctx in additionalMonitorWindows)
         {
             ctx.GlowHost.Clip = null;
+            ctx.GlowHost.OpacityMask = null;
         }
     }
 
@@ -424,7 +401,31 @@ Version {version}";
         return Math.Clamp(value, min, max);
     }
 
-    private void HandleMouseMove(int screenX, int screenY)
+    private void TypingSampleChanged()
+    {
+        if (!Dispatcher.HasShutdownStarted)
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (IsVisible && isLightOn)
+                    revealTimer?.Start();
+            });
+    }
+
+    private void RenderReveals(bool force = false)
+    {
+        long now = Environment.TickCount64;
+        var sample = settings.TypingRevealEnabled && isLightOn ? typingTracker?.Sample : null;
+        System.Windows.Point? caret = sample != null && now - sample.CapturedAt <= RevealPolicy.MaximumSampleAge
+            ? sample.Center : null;
+        double strength = caret != null ? RevealPolicy.Strength(now, sample!.LastActivity) : 0;
+        var state = (pointerX, pointerY, caret, strength);
+        if (!force && lastRevealState == state)
+            return;
+        lastRevealState = state;
+        UpdateRevealGeometry(pointerX, pointerY, caret, strength);
+    }
+
+    private void UpdateRevealGeometry(int screenX, int screenY, System.Windows.Point? caret, double strength)
     {
         if (!isLightOn)
         {
@@ -436,12 +437,12 @@ Version {version}";
             var screen = GetCurrentScreen();
             if (screen != null)
             {
-                ApplyHoverHole(
+                ApplyRevealHoles(
                     screenX, screenY,
                     screen,
                     _dpiScaleX, _dpiScaleY,
                     frameOuterRect.Value, frameInnerRect.Value,
-                    GlowHost);
+                    GlowHost, caret, strength);
             }
         }
 
@@ -449,12 +450,12 @@ Version {version}";
         {
             try
             {
-                ApplyHoverHole(
+                ApplyRevealHoles(
                     screenX, screenY,
                     ctx.Screen,
                     ctx.DpiScaleX, ctx.DpiScaleY,
                     ctx.FrameOuterRect, ctx.FrameInnerRect,
-                    ctx.GlowHost);
+                    ctx.GlowHost, caret, strength);
             }
             catch (InvalidOperationException)
             {
@@ -463,14 +464,13 @@ Version {version}";
         }
     }
 
-    // The hole is a Clip on the glow host, outside the cached (blurred) glow,
-    // so moving it only recomposites the cached bitmap instead of re-running the blur.
-    private static void ApplyHoverHole(
+    // Both reveal effects stay outside the cached blur. Keep the mutable clip for mouse-only movement.
+    private static void ApplyRevealHoles(
         int screenX, int screenY,
         Screen screen,
         double dpiScaleX, double dpiScaleY,
         Rect frameOuterRect, Rect frameInnerRect,
-        UIElement glowHost)
+        FrameworkElement glowHost, System.Windows.Point? caret, double strength)
     {
         // Manual coordinate calculation to avoid PointFromScreen issues across monitors/DPIs
         // We positioned the window using dpiScaleX/Y relative to the screen WorkingArea.
@@ -490,13 +490,28 @@ Version {version}";
             frameInnerRect.Height - (holeRadius * 2));
 
         bool nearFromInside = frameInnerRect.Contains(windowPt) && !innerProximityRect.Contains(windowPt);
+        bool overFrame = inFrameBand || nearFromInside;
 
-        if (!(inFrameBand || nearFromInside))
+        if (caret is { } screenPoint && strength > 0 && glowHost.ActualWidth > 0 && glowHost.ActualHeight > 0)
         {
-            if (glowHost.Clip != null)
+            var localCaret = RevealPolicy.ToLocal(screenPoint, screen.WorkingArea.X, screen.WorkingArea.Y, dpiScaleX, dpiScaleY);
+            if (frameOuterRect.Contains(localCaret) && !innerProximityRect.Contains(localCaret))
             {
                 glowHost.Clip = null;
+                glowHost.OpacityMask = RevealMask.Create(
+                    new System.Windows.Size(glowHost.ActualWidth, glowHost.ActualHeight),
+                    overFrame ? windowPt : null, localCaret, HoleDiameter, strength);
+                return;
             }
+        }
+
+        if (glowHost.OpacityMask != null)
+            glowHost.OpacityMask = null;
+
+        if (!overFrame)
+        {
+            if (glowHost.Clip != null)
+                glowHost.Clip = null;
             return;
         }
 
@@ -552,6 +567,7 @@ Version {version}";
         double holeRadius = HoleDiameter / 2.0;
         frameOuterRect = new Rect(pathOffsetX - holeRadius, pathOffsetY - holeRadius, width + holeRadius * 2, height + holeRadius * 2);
         frameInnerRect = new Rect(pathOffsetX + frameThickness + holeRadius, pathOffsetY + frameThickness + holeRadius, width - (frameThickness * 2) - holeRadius * 2, height - (frameThickness * 2) - holeRadius * 2);
+        RenderReveals(force: true);
     }
 
     private IntPtr HwndHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -616,11 +632,18 @@ Version {version}";
                 }
             }
         }
+        RenderReveals(force: true);
     }
 
     protected override void OnClosed(EventArgs e)
     {
         cursorPollTimer.Stop();
+        revealTimer?.Stop();
+        if (typingTracker != null)
+        {
+            typingTracker.SampleChanged -= TypingSampleChanged;
+            typingTracker.Dispose();
+        }
         
         var hwnd = new WindowInteropHelper(this).Handle;
         UnregisterHotKey(hwnd, HOTKEY_TOGGLE);
@@ -666,6 +689,9 @@ Version {version}";
         
         // Update all additional monitor windows
         UpdateAdditionalMonitorWindows();
+        UpdateTypingRevealTracking();
+        RenderReveals(force: true);
+
         settings.IsLightOn = isLightOn;
         settings.Save();
         UpdateTrayLightStateText();
@@ -881,13 +907,11 @@ Version {version}";
         
         // An explicit monitor switch should bring the controls to the selected monitor.
         ResetControlWindowPosition();
+        RenderReveals(force: true);
     }
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-    private const uint SWP_NOZORDER = 0x0004;
-    private const uint SWP_NOACTIVATE = 0x0010;
-    private const uint SWP_FRAMECHANGED = 0x0020;
 
     public void ToggleAllMonitors()
     {
@@ -933,6 +957,7 @@ Version {version}";
             ctx.Window.Close();
         }
         additionalMonitorWindows.Clear();
+        RenderReveals(force: true);
     }
 
     private MonitorWindowContext CreateMonitorWindow(Screen screen)
@@ -1078,6 +1103,7 @@ Version {version}";
                     UpdateMonitorGeometry(ctx);
                 }
             }
+            RenderReveals(force: true);
         };
 
         window.DpiChanged += (s, dpiArgs) =>
@@ -1123,6 +1149,7 @@ Version {version}";
         
         ctx.FrameOuterRect = new Rect(ctx.PathOffsetX - holeRadius, ctx.PathOffsetY - holeRadius, width + holeRadius * 2, height + holeRadius * 2);
         ctx.FrameInnerRect = new Rect(ctx.PathOffsetX + frameThickness + holeRadius, ctx.PathOffsetY + frameThickness + holeRadius, width - (frameThickness * 2) - holeRadius * 2, height - (frameThickness * 2) - holeRadius * 2);
+        RenderReveals(force: true);
     }
 
     public bool IsShowingOnAllMonitors()
@@ -1178,6 +1205,26 @@ Version {version}";
 
     public bool GetIsToggleButtonVisible() => settings.ShowToggleButton;
 
+    public bool IsTypingRevealEnabled() => settings.TypingRevealEnabled;
+
+    public void SetTypingRevealEnabled(bool enabled)
+    {
+        settings.TypingRevealEnabled = enabled;
+        settings.Save();
+        UpdateTypingRevealTracking();
+        RenderReveals(force: true);
+    }
+
+    private void UpdateTypingRevealTracking()
+    {
+        bool enabled = settings.TypingRevealEnabled && isLightOn;
+        typingTracker?.SetEnabled(enabled);
+        if (enabled)
+            revealTimer?.Start();
+        else
+            revealTimer?.Stop();
+    }
+
     public bool GetIsBrightnessButtonsVisible() => settings.ShowBrightnessButtons;
 
     public bool GetIsColorTempButtonsVisible() => settings.ShowColorTempButtons;
@@ -1221,6 +1268,7 @@ Version {version}";
         
         // Update which monitor we're actually on
         UpdateCurrentMonitorIndex();
+        RenderReveals(force: true);
     }
 
     private void Window_LocationChanged(object? sender, EventArgs e)
@@ -1230,6 +1278,7 @@ Version {version}";
         
         // Update which monitor we're actually on
         UpdateCurrentMonitorIndex();
+        RenderReveals(force: true);
     }
 
     private void UpdateCurrentMonitorIndex()
@@ -1359,13 +1408,53 @@ Version {version}";
         System.Windows.Application.Current.Shutdown();
     }
 
-    private const int GWL_EXSTYLE = -20;
-    private const int WS_EX_TRANSPARENT = 0x00000020;
-    private const int WS_EX_LAYERED = 0x00080000;
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int nIndex);
+
+    [DllImport("user32.dll")]
+    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out POINT lpPoint);
 
     [DllImport("user32.dll")]
     private static extern int GetWindowLong(IntPtr hwnd, int index);
 
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hwnd, int index, int newStyle);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int x;
+        public int y;
+    }
+
+    private class MonitorWindowContext
+    {
+        public Window Window { get; set; } = null!;
+        public Screen Screen { get; set; } = null!;
+        public System.Windows.Shapes.Path BorderPath { get; set; } = null!;
+        public System.Windows.Controls.Grid GlowHost { get; set; } = null!;
+        public Geometry BaseGeometry { get; set; } = null!;
+        public Rect FrameOuterRect { get; set; }
+        public Rect FrameInnerRect { get; set; }
+        public double PathOffsetX { get; set; }
+        public double PathOffsetY { get; set; }
+        public double DpiScaleX { get; set; } = 1.0;
+        public double DpiScaleY { get; set; } = 1.0;
+    }
 }

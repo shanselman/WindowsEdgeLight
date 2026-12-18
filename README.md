@@ -93,6 +93,25 @@ The executable will be in `bin\Release\net10.0-windows\win-x64\publish\WindowsEd
    - ✖ **Exit** - Close the application
 4. Hide the control toolbar for a cleaner look using the tray menu (right-click tray icon → "Hide Controls")
 
+### Typing Reveal
+
+**Typing reveal** also opens a hole around the text caret when you type near the
+edge light, independently of the pointer hole. It stays open for 2.5 seconds after
+the last typing key, then fades away over 500 ms. Both holes have a fixed
+140-device-independent-pixel diameter.
+
+Typing reveal is enabled by default. Turn off **Automatically reveal where I'm
+typing** in Settings to disable it; your choice is saved. Turning the light off
+also suspends typing tracking.
+
+The app detects keyboard activity without decoding, collecting, or storing typed
+text. It uses the Windows system caret with a UI Automation fallback. Support is
+best-effort: custom editors, empty fields, IMEs, virtual keyboards, and speech
+input may not expose usable caret/activity information. Navigation and ordinary
+keyboard shortcuts do not activate the reveal. If the caret cannot be located,
+no typing hole is shown; the pointer hole still works. Elevated applications and
+secure desktops are not guaranteed to work; no administrator access is required.
+
 ### Screen Sharing Mode
 
 When sharing your screen on video conferencing apps (Teams, Zoom, etc.), you may want the edge light to be visible to you but invisible to viewers. Enable **"Exclude from Screen Capture"** via:
