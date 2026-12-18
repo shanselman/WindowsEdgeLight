@@ -348,7 +348,7 @@ Manual testing checklist:
 - [ ] Works on different DPI settings
 - [ ] Works in multi-monitor setup
 - [ ] Typing near each edge reveals the caret in native, browser, and custom editors; record unsupported controls
-- [ ] Typing hole holds for 1.5 seconds, fades over 250 ms, and reopens immediately with new typing
+- [ ] Typing hole holds for 2.5 seconds, fades over 500 ms, and reopens immediately with new typing
 - [ ] Pointer and typing holes coexist on the same/different monitors; overlap and mouse departure do not refill either hole
 - [ ] Hole removes glow as well as frame fill; typing fade does not change overall brightness or pointer reveal
 - [ ] Focus changes, invalid caret data, light/feature toggles, and application exit clear typing state
