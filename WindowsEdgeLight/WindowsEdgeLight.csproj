@@ -48,4 +48,14 @@
 
   </ItemGroup>
 
+  <Target Name="WriteCsWin32NativeMethods" BeforeTargets="CoreCompile">
+    <WriteLinesToFile File="$(IntermediateOutputPath)NativeMethods.txt"
+                      Lines="CoCreateInstance;CUIAutomation8;IUIAutomation2;IUIAutomationTextPattern2;SafeArrayDestroy"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <AdditionalFiles Include="$(IntermediateOutputPath)NativeMethods.txt" />
+      <FileWrites Include="$(IntermediateOutputPath)NativeMethods.txt" />
+    </ItemGroup>
+  </Target>
+
 </Project>

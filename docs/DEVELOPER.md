@@ -323,16 +323,16 @@ result rejection, per-monitor coordinates, settings compatibility, and rendered
 pixel transparency (including shadow removal and independent overlapping holes).
 
 Typing reveal implementation files live in `WindowsEdgeLight\TypingVisibility`
-and retain the `WindowsEdgeLight` namespace. The source generator's
-`NativeMethods.txt` stays at the application project root.
+and retain the `WindowsEdgeLight` namespace.
 
 Typing reveal uses a dedicated message-loop thread for keyboard/WinEvent hooks
 and native caret sampling, and one windowless MTA worker for UI Automation.
 Provider queries are coalesced, time-limited, and rejected when stale or from a
 previous focus generation. UI Automation is not polled while typing is inactive.
 The tracker never translates keyboard input into text or reads text ranges.
-`Microsoft.Windows.CsWin32` is a build-only source generator for the native COM
-contracts listed in `NativeMethods.txt`; it is not a runtime dependency.
+`Microsoft.Windows.CsWin32` is a build-only source generator for native COM
+bindings. `WindowsEdgeLight.csproj` lists the required APIs and writes the
+generator's `NativeMethods.txt` input under `obj` during the build.
 See [CsWin32](https://github.com/microsoft/CsWin32) and Microsoft's
 [UI Automation threading guidance](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-threading).
 

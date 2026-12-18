@@ -26,18 +26,6 @@ internal sealed class TypingRevealTracker : IDisposable
     private long activeRevision;
     private volatile CaretSample? sample;
 
-    internal event Action? SampleChanged;
-
-    internal CaretSample? Sample => Volatile.Read(ref activeRevision) == Volatile.Read(ref requestedRevision) ? sample : null;
-
-    private void Publish(CaretSample? value)
-    {
-        var previous = sample;
-        sample = value;
-        if (previous?.Center != value?.Center || previous?.LastActivity != value?.LastActivity)
-            SampleChanged?.Invoke();
-    }
-
     internal TypingRevealTracker(Action<string> reportFailure)
     {
         this.reportFailure = reportFailure;
@@ -48,6 +36,25 @@ internal sealed class TypingRevealTracker : IDisposable
         thread.Start();
     }
 
+    internal event Action? SampleChanged;
+
+    internal CaretSample? Sample => Volatile.Read(ref activeRevision) == Volatile.Read(ref requestedRevision) ? sample : null;
+
+    /// <summary>
+    /// Publishes a new caret sample, updating the current sample and notifying subscribers if the sample has changed.
+    /// </summary>
+    /// <param name="value">The new caret sample to publish.</param>
+    private void Publish(CaretSample? value)
+    {
+        var previous = sample;
+        sample = value;
+        if (previous?.Center != value?.Center || previous?.LastActivity != value?.LastActivity)
+            SampleChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Runs the main loop for the typing reveal tracker, initializing the dispatcher and timer, and handling keyboard and focus events to track typing activity and caret position.
+    /// </summary>
     private void Run()
     {
         var dispatcher = Dispatcher.CurrentDispatcher;
@@ -59,6 +66,10 @@ internal sealed class TypingRevealTracker : IDisposable
         automation?.Dispose();
     }
 
+    /// <summary>
+    /// Sets the enabled state of the typing reveal tracker, adding or removing hooks for keyboard and focus events as necessary, and reporting any failures to monitor typing activity.
+    /// </summary>
+    /// <param name="value">The new enabled state.</param>
     internal void SetEnabled(bool value)
     {
         long revision = Interlocked.Increment(ref requestedRevision);
@@ -105,6 +116,13 @@ internal sealed class TypingRevealTracker : IDisposable
         });
     }
 
+    /// <summary>
+    /// Handles keyboard events to track typing activity, updating the last activity timestamp and starting the refresh timer when a typing key is pressed, while also managing modifier key states.
+    /// </summary>
+    /// <param name="code">The hook code.</param>
+    /// <param name="message">The keyboard message.</param>
+    /// <param name="data">A pointer to a KeyboardInput structure.</param>
+    /// <returns>The result of CallNextHookEx.</returns>
     private nint OnKeyboard(int code, nint message, nint data)
     {
         if (code >= 0 && enabled)
@@ -130,6 +148,16 @@ internal sealed class TypingRevealTracker : IDisposable
         return CaretNative.CallNextHookEx(keyboardHook, code, message, data);
     }
 
+    /// <summary>
+    /// Handles WinEvent callbacks for foreground and focus changes, invalidating the current caret sample when necessary based on native focus changes and previous focus events, and updating the last focus event state.
+    /// </summary>
+    /// <param name="hook">The handle to the event hook.</param>
+    /// <param name="eventId">The identifier of the event.</param>
+    /// <param name="window">The handle to the window that generated the event.</param>
+    /// <param name="objectId">The identifier of the object that generated the event.</param>
+    /// <param name="childId">The identifier of the child object that generated the event.</param>
+    /// <param name="threadId">The identifier of the thread that generated the event.</param>
+    /// <param name="time">The timestamp of the event.</param>
     private void OnWinEvent(nint hook, uint eventId, nint window, int objectId, int childId, uint threadId, uint time)
     {
         if (eventId == ForegroundEvent)
@@ -150,6 +178,9 @@ internal sealed class TypingRevealTracker : IDisposable
         }
     }
 
+    /// <summary>
+    /// Invalidates the current caret sample, clearing the foreground and focus windows, resetting the last focus event and last activity timestamp, stopping the refresh timer, and incrementing the generation counter to indicate that the sample is no longer valid.
+    /// </summary>
     private void Invalidate()
     {
         generation++;
@@ -160,6 +191,9 @@ internal sealed class TypingRevealTracker : IDisposable
         timer?.Stop();
     }
 
+    /// <summary>
+    /// Refreshes the current caret sample by checking the current foreground and focus windows, retrieving the caret position if available, and publishing a new caret sample or invalidating the sample if necessary. This method also queries the automation worker for the latest caret information when appropriate.
+    /// </summary>
     private void Refresh()
     {
         long now = Environment.TickCount64;
@@ -213,6 +247,9 @@ internal sealed class TypingRevealTracker : IDisposable
         }
     }
 
+    /// <summary>
+    /// Removes all event hooks and clears the list of hooks.
+    /// </summary>
     private void RemoveHooks()
     {
         foreach (nint hook in eventHooks)

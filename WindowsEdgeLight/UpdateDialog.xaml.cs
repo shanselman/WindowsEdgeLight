@@ -5,6 +5,13 @@ namespace WindowsEdgeLight;
 
 public partial class UpdateDialog : Window
 {
+    public UpdateDialog(string version, string releaseNotes)
+    {
+        InitializeComponent();
+        VersionText.Text = $"Version {version} is now available!";
+        ReleaseNotesText.Text = releaseNotes;
+    }
+
     public enum UpdateDialogResult
     {
         Download,
@@ -13,13 +20,6 @@ public partial class UpdateDialog : Window
     }
 
     public UpdateDialogResult Result { get; private set; } = UpdateDialogResult.RemindLater;
-
-    public UpdateDialog(string version, string releaseNotes)
-    {
-        InitializeComponent();
-        VersionText.Text = $"Version {version} is now available!";
-        ReleaseNotesText.Text = releaseNotes;
-    }
 
     private void DownloadButton_Click(object sender, RoutedEventArgs e)
     {

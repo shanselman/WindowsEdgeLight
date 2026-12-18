@@ -9,6 +9,15 @@ namespace WindowsEdgeLight;
 
 internal static class RevealMask
 {
+    /// <summary>
+    /// Creates a DrawingBrush that represents the reveal mask for typing visibility, excluding areas around the mouse pointer and caret.
+    /// </summary>
+    /// <param name="size">The size of the area to cover with the mask.</param>
+    /// <param name="mouse">The position of the mouse pointer.</param>
+    /// <param name="caret">The position of the caret.</param>
+    /// <param name="diameter">The diameter of the holes around the mouse pointer and caret.</param>
+    /// <param name="strength">The strength of the reveal effect.</param>
+    /// <returns>A DrawingBrush representing the reveal mask, or null if no mask is needed.</returns>
     internal static DrawingBrush? Create(Size size, Point? mouse, Point? caret, double diameter, double strength)
     {
         if (mouse == null && (caret == null || strength <= 0))

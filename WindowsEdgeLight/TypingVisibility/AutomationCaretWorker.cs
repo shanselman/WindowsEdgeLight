@@ -14,15 +14,12 @@ namespace WindowsEdgeLight;
 
 internal sealed class AutomationCaretWorker : IDisposable
 {
-    internal sealed record Request(nint Foreground, nint Focus, long Generation, long RequestedAt);
-    internal sealed record Result(Request Request, Point? Center);
+    private const int UiaNotSupported = unchecked((int)0x80040204);
 
     private readonly BlockingCollection<Request> requests = new(1);
     private readonly Thread thread;
     private int busy;
     private volatile Result? result;
-
-    internal Result? Latest => result;
 
     internal AutomationCaretWorker()
     {
@@ -31,12 +28,21 @@ internal sealed class AutomationCaretWorker : IDisposable
         thread.Start();
     }
 
+    internal Result? Latest => result;
+
+    /// <summary>
+    /// Queues a request to retrieve the caret position for a given foreground and focus window, adding it to the blocking collection if the worker is not currently busy. The request will be processed by the background thread, which will attempt to read the caret position using UI Automation and update the latest result accordingly.
+    /// </summary>
+    /// <param name="request">The request containing the foreground and focus window information.</param>
     internal void Query(Request request)
     {
         if (Interlocked.CompareExchange(ref busy, 1, 0) == 0)
             requests.Add(request);
     }
 
+    /// <summary>
+    /// Runs the background thread that processes caret position requests using UI Automation, handling COM initialization and cleanup, and managing the lifecycle of the automation object. The method continuously retrieves requests from the blocking collection, attempts to read the caret position, and updates the latest result while handling exceptions and ensuring proper resource management.
+    /// </summary>
     private void Run()
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10))
@@ -95,6 +101,12 @@ internal sealed class AutomationCaretWorker : IDisposable
         }
     }
 
+    /// <summary>
+    /// Attempts to read the caret position using UI Automation for a given foreground and focus window, returning the center point of the caret if available. The method handles various scenarios including degenerate ranges and adjacent glyph geometry, ensuring that the caret position is accurately determined based on the current text range and its attributes.
+    /// </summary>
+    /// <param name="automation">The UI Automation instance to use for retrieving the caret position.</param>
+    /// <param name="request">The request containing the foreground and focus window information.</param>
+    /// <returns>The center point of the caret if available; otherwise, null.</returns>
     [SupportedOSPlatform("windows8.0")]
     private static Point? ReadCaret(IUIAutomation2 automation, Request request)
     {
@@ -115,9 +127,12 @@ internal sealed class AutomationCaretWorker : IDisposable
                 || !CaretNative.TryGetFocus(request.Foreground, out var focus) || focus != request.Focus)
                 return null;
 
-            var patternObject = TryPattern(element, UIA_PATTERN_ID.UIA_TextPattern2Id);
+            var (patternObject, supportsCaretRange) = GetTextPattern(element.GetCurrentPattern);
+            if (patternObject == null)
+                return null;
+
             IUIAutomationTextRange caret;
-            if (patternObject != null)
+            if (supportsCaretRange)
             {
                 var pattern = (IUIAutomationTextPattern2)Own(patternObject);
                 var range = pattern.GetCaretRange(out var active);
@@ -129,9 +144,6 @@ internal sealed class AutomationCaretWorker : IDisposable
             }
             else
             {
-                patternObject = TryPattern(element, UIA_PATTERN_ID.UIA_TextPatternId);
-                if (patternObject == null)
-                    return null;
                 var pattern = (IUIAutomationTextPattern)Own(patternObject);
                 var ranges = pattern.GetSelection();
                 if (ranges == null)
@@ -178,18 +190,31 @@ internal sealed class AutomationCaretWorker : IDisposable
         }
     }
 
-    private static object? TryPattern(IUIAutomationElement element, UIA_PATTERN_ID pattern)
+    internal static (object? Pattern, bool SupportsCaretRange) GetTextPattern(Func<UIA_PATTERN_ID, object?> getCurrentPattern)
     {
-        try
+        var textPattern2 = TryPattern(UIA_PATTERN_ID.UIA_TextPattern2Id);
+        return textPattern2 != null
+            ? (textPattern2, true)
+            : (TryPattern(UIA_PATTERN_ID.UIA_TextPatternId), false);
+
+        object? TryPattern(UIA_PATTERN_ID pattern)
         {
-            return element.GetCurrentPattern(pattern);
-        }
-        catch (COMException ex) when (ex.HResult == unchecked((int)0x80040200))
-        {
-            return null;
+            try
+            {
+                return getCurrentPattern(pattern);
+            }
+            catch (COMException ex) when (ex.HResult == UiaNotSupported)
+            {
+                return null;
+            }
         }
     }
 
+    /// <summary>
+    /// Attempts to retrieve the bounding rectangle of a given text range, returning null if the range is degenerate or if the bounding rectangle cannot be determined. The method uses the IUIAutomationTextRange.GetBoundingRectangles method to obtain the rectangle coordinates and validates them for correctness.
+    /// </summary>
+    /// <param name="range">The text range for which to retrieve the bounding rectangle.</param>
+    /// <returns>The bounding rectangle of the text range, or null if it cannot be determined.</returns>
     private static unsafe Rect? Bounds(IUIAutomationTextRange range)
     {
         SAFEARRAY* array = range.GetBoundingRectangles();
@@ -217,4 +242,7 @@ internal sealed class AutomationCaretWorker : IDisposable
         // A provider can ignore COM timeouts. Never block the UI or create replacement workers.
         thread.Join(150);
     }
+
+    internal sealed record Request(nint Foreground, nint Focus, long Generation, long RequestedAt);
+    internal sealed record Result(Request Request, Point? Center);
 }

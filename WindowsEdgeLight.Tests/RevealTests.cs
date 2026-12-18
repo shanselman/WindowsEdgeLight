@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -5,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using NUnit.Framework;
+using Windows.Win32.UI.Accessibility;
 
 namespace WindowsEdgeLight.Tests;
 
@@ -32,11 +34,11 @@ public class RevealPolicyTests
     [Test]
     public void HoldFadeAndRenewedTypingUseLastActivity()
     {
-        Assert.That(RevealPolicy.Strength(2500, 1000), Is.EqualTo(1));
-        Assert.That(RevealPolicy.Strength(2625, 1000), Is.EqualTo(0.5));
-        Assert.That(RevealPolicy.Strength(2750, 1000), Is.Zero);
-        Assert.That(RevealPolicy.Strength(3000, 1000), Is.Zero);
-        Assert.That(RevealPolicy.Strength(2625, 2600), Is.EqualTo(1));
+        Assert.That(RevealPolicy.Strength(3500, 1000), Is.EqualTo(1));
+        Assert.That(RevealPolicy.Strength(3750, 1000), Is.EqualTo(0.5));
+        Assert.That(RevealPolicy.Strength(4000, 1000), Is.Zero);
+        Assert.That(RevealPolicy.Strength(4250, 1000), Is.Zero);
+        Assert.That(RevealPolicy.Strength(3750, 3700), Is.EqualTo(1));
     }
 
     [Test]
@@ -73,6 +75,42 @@ public class RevealPolicyTests
         Assert.That(JsonSerializer.Deserialize<AppSettings>("{\"Brightness\":0.7}")!.TypingRevealEnabled, Is.True);
         var saved = JsonSerializer.Serialize(new AppSettings { TypingRevealEnabled = false });
         Assert.That(JsonSerializer.Deserialize<AppSettings>(saved)!.TypingRevealEnabled, Is.False);
+    }
+}
+
+[TestFixture]
+public class AutomationCaretWorkerTests
+{
+    [Test]
+    public void UnsupportedTextPattern2FallsBackToTextPattern()
+    {
+        var legacyPattern = new object();
+        var requested = new List<UIA_PATTERN_ID>();
+
+        var (pattern, supportsCaretRange) = AutomationCaretWorker.GetTextPattern(id =>
+        {
+            requested.Add(id);
+            if (id == UIA_PATTERN_ID.UIA_TextPattern2Id)
+                throw new COMException("Pattern not supported", unchecked((int)0x80040204));
+            return legacyPattern;
+        });
+
+        Assert.That(requested, Is.EqualTo(new[] { UIA_PATTERN_ID.UIA_TextPattern2Id, UIA_PATTERN_ID.UIA_TextPatternId }));
+        Assert.That(pattern, Is.SameAs(legacyPattern));
+        Assert.That(supportsCaretRange, Is.False);
+    }
+
+    [Test]
+    public void DisabledElementErrorPropagatesWithoutTryingTextPattern()
+    {
+        var failure = new COMException("Element not enabled", unchecked((int)0x80040200));
+        var thrown = Assert.Throws<COMException>(() => AutomationCaretWorker.GetTextPattern(id =>
+        {
+            Assert.That(id, Is.EqualTo(UIA_PATTERN_ID.UIA_TextPattern2Id));
+            throw failure;
+        }));
+
+        Assert.That(thrown, Is.SameAs(failure));
     }
 }
 

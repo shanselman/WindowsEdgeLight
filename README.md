@@ -96,8 +96,8 @@ The executable will be in `bin\Release\net10.0-windows\win-x64\publish\WindowsEd
 ### Typing Reveal
 
 **Typing reveal** also opens a hole around the text caret when you type near the
-edge light, independently of the pointer hole. It stays open for 1.5 seconds after
-the last typing key, then fades away over 250 ms. Both holes have a fixed
+edge light, independently of the pointer hole. It stays open for 2.5 seconds after
+the last typing key, then fades away over 500 ms. Both holes have a fixed
 140-device-independent-pixel diameter.
 
 Typing reveal is enabled by default. Turn off **Automatically reveal where I'm
