@@ -155,7 +155,7 @@
                                 FontSize="12"
                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 TextWrapping="Wrap"
-                                Text="Reveal the typing caret near the edge light, then fade after inactivity." />
+                                Text="Reveal the typing caret when I'm typing, then fade after inactivity." />
                                         </StackPanel>
                                         <CheckBox
                             x:Name="TypingRevealCheckBox"
