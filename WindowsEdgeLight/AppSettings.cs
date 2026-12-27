@@ -50,6 +50,21 @@ public class AppSettings
     public double ColorTemperature { get; set; } = 0.5;
 
     /// <summary>
+    /// Width of the light frame in device-independent pixels, in the range [10, 150]
+    /// </summary>
+    public double FrameThickness { get; set; } = 80;
+
+    /// <summary>
+    /// Outer corner radius of the light frame, in the range [0, 200] where 0 = square corners
+    /// </summary>
+    public double CornerRadius { get; set; } = 100;
+
+    /// <summary>
+    /// Empty space between the display border and the light frame, in the range [0, 100]
+    /// </summary>
+    public double EdgeGap { get; set; } = 20;
+
+    /// <summary>
     /// Whether to show toggle button in the control window
     /// </summary>
     public bool ShowToggleButton { get; set; } = true;
@@ -116,6 +131,9 @@ public class AppSettings
     {
         Brightness = NormalizeDouble(Brightness, 0.2, 1.0, 1.0);
         ColorTemperature = NormalizeDouble(ColorTemperature, 0.0, 1.0, 0.5);
+        FrameThickness = NormalizeDouble(FrameThickness, 10, 150, 80);
+        CornerRadius = NormalizeDouble(CornerRadius, 0, 200, 100);
+        EdgeGap = NormalizeDouble(EdgeGap, 0, 100, 20);
     }
 
     /// <summary>

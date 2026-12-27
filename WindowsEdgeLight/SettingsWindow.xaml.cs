@@ -17,6 +17,9 @@ public partial class SettingsWindow : Window
 
         BrightnessSlider.Value = mainWindow.GetBrightness();
         ColorTempSlider.Value = mainWindow.GetColorTemperature();
+        FrameThicknessSlider.Value = mainWindow.GetFrameThickness();
+        CornerRadiusSlider.Value = mainWindow.GetCornerRadius();
+        EdgeGapSlider.Value = mainWindow.GetEdgeGap();
         ExcludeFromCaptureCheckBox.IsChecked = mainWindow.IsExcludeFromCaptureEnabled();
         ShowBrightnessCheckBox.IsChecked = mainWindow.GetIsBrightnessButtonsVisible();
         ShowColorTempCheckBox.IsChecked = mainWindow.GetIsColorTempButtonsVisible();
@@ -27,6 +30,7 @@ public partial class SettingsWindow : Window
 
         UpdateBrightnessLabel();
         UpdateColorTempLabel();
+        UpdateFrameShapeLabels();
 
         isInitializing = false;
     }
@@ -53,6 +57,23 @@ public partial class SettingsWindow : Window
     private void ColorTempSlider_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
     {
         mainWindow.SetColorTemperature(ColorTempSlider.Value, save: true);
+    }
+
+    private void FrameShapeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (isInitializing) return;
+        ApplyFrameShape(save: false);
+        UpdateFrameShapeLabels();
+    }
+
+    private void FrameShapeSlider_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        ApplyFrameShape(save: true);
+    }
+
+    private void ApplyFrameShape(bool save)
+    {
+        mainWindow.SetFrameShape(FrameThicknessSlider.Value, CornerRadiusSlider.Value, EdgeGapSlider.Value, save);
     }
 
     private void SettingsWindow_Loaded(object sender, RoutedEventArgs e)
@@ -125,6 +146,13 @@ public partial class SettingsWindow : Window
     {
         if (ColorTempValueText != null)
             ColorTempValueText.Text = $"{(int)(ColorTempSlider.Value * 100)}%";
+    }
+
+    private void UpdateFrameShapeLabels()
+    {
+        FrameThicknessValueText.Text = $"{FrameThicknessSlider.Value:0} px";
+        CornerRadiusValueText.Text = $"{CornerRadiusSlider.Value:0} px";
+        EdgeGapValueText.Text = $"{EdgeGapSlider.Value:0} px";
     }
 
     private void ShowToggle_Click(object sender, RoutedEventArgs e)

@@ -146,7 +146,8 @@ The script will:
 - XAML Rectangle with LinearGradientBrush
 - BlurEffect for glow appearance
 - Adjustable opacity (20% - 100%)
-- 20px margin from screen edges
+- Adjustable width, corner radius, and gap from the screen edges (80, 100, and 20 px by default)
+- `FrameLayout.cs` calculates the frame geometry, glow size, and hover areas for every monitor
 
 ### Design Patterns
 
@@ -293,6 +294,7 @@ However, WPF was chosen for:
 #### Changing Appearance
 - **MainWindow.xaml** - Modify gradient, colors, blur
 - Look for `EdgeLightBorder` Rectangle element
+- **FrameLayout.cs** - Modify the frame geometry and how the glow scales with its width
 
 #### Updating Hotkeys
 - **MainWindow.xaml.cs** - Modify `RegisterHotKey` calls and `HwndHook` switch statement

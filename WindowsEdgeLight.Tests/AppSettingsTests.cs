@@ -21,6 +21,9 @@ public sealed class AppSettingsTests : IDisposable
         Assert.True(settings.IsLightOn);
         Assert.Equal(1.0, settings.Brightness);
         Assert.Equal(0.5, settings.ColorTemperature);
+        Assert.Equal(80, settings.FrameThickness);
+        Assert.Equal(100, settings.CornerRadius);
+        Assert.Equal(20, settings.EdgeGap);
         Assert.True(settings.ShowToggleButton);
         Assert.True(settings.ShowBrightnessButtons);
         Assert.True(settings.ShowColorTempButtons);
@@ -45,6 +48,9 @@ public sealed class AppSettingsTests : IDisposable
             IsLightOn = false,
             Brightness = 0.7,
             ColorTemperature = 0.3,
+            FrameThickness = 25,
+            CornerRadius = 60,
+            EdgeGap = 12,
             ShowToggleButton = false,
             ShowBrightnessButtons = false,
             ShowColorTempButtons = false,
@@ -58,6 +64,9 @@ public sealed class AppSettingsTests : IDisposable
         Assert.Equal(expected.IsLightOn, actual.IsLightOn);
         Assert.Equal(expected.Brightness, actual.Brightness);
         Assert.Equal(expected.ColorTemperature, actual.ColorTemperature);
+        Assert.Equal(expected.FrameThickness, actual.FrameThickness);
+        Assert.Equal(expected.CornerRadius, actual.CornerRadius);
+        Assert.Equal(expected.EdgeGap, actual.EdgeGap);
         Assert.Equal(expected.ShowToggleButton, actual.ShowToggleButton);
         Assert.Equal(expected.ShowBrightnessButtons, actual.ShowBrightnessButtons);
         Assert.Equal(expected.ShowColorTempButtons, actual.ShowColorTempButtons);
@@ -177,12 +186,15 @@ public sealed class AppSettingsTests : IDisposable
     public void OutOfRangeValuesAreNormalized()
     {
         Directory.CreateDirectory(tempDirectory);
-        File.WriteAllText(SettingsPath, """{"Brightness":2.5,"ColorTemperature":-0.1}""");
+        File.WriteAllText(SettingsPath, """{"Brightness":2.5,"ColorTemperature":-0.1,"FrameThickness":5000,"CornerRadius":-3,"EdgeGap":999}""");
 
         var settings = AppSettings.LoadFrom(SettingsPath);
 
         Assert.Equal(1.0, settings.Brightness);
         Assert.Equal(0.0, settings.ColorTemperature);
+        Assert.Equal(150, settings.FrameThickness);
+        Assert.Equal(0, settings.CornerRadius);
+        Assert.Equal(100, settings.EdgeGap);
     }
 
     [Fact]
