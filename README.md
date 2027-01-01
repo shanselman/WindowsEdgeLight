@@ -11,6 +11,7 @@ A lightweight WPF application that adds a customizable glowing edge light effect
 - **Click-Through Transparency**: Overlay doesn't interfere with your work - all clicks pass through to applications beneath
 - **Customizable Brightness**: Adjust opacity with easy-to-use controls
 - **Adjustable Color Temperature**: Shift the edge light from cooler (blue-ish) to warmer (amber) tones
+- **Adjustable Frame Shape**: Set the width, corner radius, and gap from the display edge in Settings
 - **Toggle On/Off**: Quickly enable or disable the edge light effect
 - **Hideable Controls**: Hide the control toolbar for a cleaner look, restore via tray menu
 - **Always On Top**: Stays visible above all other windows
@@ -92,6 +93,20 @@ The executable will be in `bin\Release\net10.0-windows\win-x64\publish\WindowsEd
    - ⚙️ **Settings** - Adjust appearance, capture exclusion, and control visibility
    - ✖ **Exit** - Close the application
 4. Hide the control toolbar for a cleaner look using the tray menu (right-click tray icon → "Hide Controls")
+
+### Frame Shape
+
+Open ⚙️ **Settings** and use the **Frame Shape** sliders. Changes show live and are
+saved across restarts.
+
+| Slider | Range | Default |
+| --- | --- | --- |
+| **Width** | 10-150 px | 80 px |
+| **Corner radius** | 0-200 px | 100 px |
+| **Gap from edge** | 0-100 px | 20 px |
+
+Set **Corner radius** and **Gap from edge** to 0 for a square frame that touches the
+display edges. Sizes are device-independent pixels, so they scale with your display.
 
 ### Typing Reveal
 

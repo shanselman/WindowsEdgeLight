@@ -85,8 +85,6 @@ public partial class MainWindow : Window
 
     private Rect? frameOuterRect;
     private Rect? frameInnerRect;
-    private double pathOffsetX; // offset of geometry within window
-    private double pathOffsetY;
 
     private static readonly MediaColor CoolColor = MediaColor.FromRgb(220, 235, 255);
     private static readonly MediaColor WarmColor = MediaColor.FromRgb(255, 220, 180);
@@ -483,11 +481,7 @@ Version {version}";
 
         // Early detection zone just inside the inner edge, with thickness = hole radius
         double holeRadius = HoleDiameter / 2;
-        var innerProximityRect = new Rect(
-            frameInnerRect.X + holeRadius,
-            frameInnerRect.Y + holeRadius,
-            frameInnerRect.Width - (holeRadius * 2),
-            frameInnerRect.Height - (holeRadius * 2));
+        var innerProximityRect = FrameLayout.Inset(frameInnerRect, holeRadius);
 
         bool nearFromInside = frameInnerRect.Contains(windowPt) && !innerProximityRect.Contains(windowPt);
         bool overFrame = inFrameBand || nearFromInside;
@@ -540,34 +534,24 @@ Version {version}";
 
     private void CreateFrameGeometry()
     {
-        // Get actual dimensions (accounting for margin)
-        double width = this.ActualWidth - 40;  // 20px margin on each side
-        double height = this.ActualHeight - 40;
-        
-        const double frameThickness = 80;
-        const double outerRadius = 100;  // Extra rounded like macOS
-        const double innerRadius = 60;   // Keep proportional
-        
-        // Outer rounded rectangle
-        var outerRect = new RectangleGeometry(new Rect(0, 0, width, height), outerRadius, outerRadius);
-        
-        // Inner rounded rectangle
-        var innerRect = new RectangleGeometry(
-            new Rect(frameThickness, frameThickness, 
-                    width - (frameThickness * 2), 
-                    height - (frameThickness * 2)), 
-            innerRadius, innerRadius);
-        
-        // Combine: outer minus inner = frame
-        var frameGeometry = new CombinedGeometry(GeometryCombineMode.Exclude, outerRect, innerRect);
-        EdgeLightBorder.Data = frameGeometry;
-        pathOffsetX = (ActualWidth - width) / 2.0; // store offsets for local coordinate conversion
-        pathOffsetY = (ActualHeight - height) / 2.0;
-        // Expand outer and contract inner rects for earlier hover detection based on ring hole radius.
-        double holeRadius = HoleDiameter / 2.0;
-        frameOuterRect = new Rect(pathOffsetX - holeRadius, pathOffsetY - holeRadius, width + holeRadius * 2, height + holeRadius * 2);
-        frameInnerRect = new Rect(pathOffsetX + frameThickness + holeRadius, pathOffsetY + frameThickness + holeRadius, width - (frameThickness * 2) - holeRadius * 2, height - (frameThickness * 2) - holeRadius * 2);
+        var layout = CreateFrameLayout(ActualWidth, ActualHeight);
+        ApplyFrameLayout(EdgeLightBorder, layout);
+        frameOuterRect = layout.OuterHoverRect;
+        frameInnerRect = layout.InnerHoverRect;
         RenderReveals(force: true);
+    }
+
+    private FrameLayout CreateFrameLayout(double windowWidth, double windowHeight) =>
+        FrameLayout.Create(windowWidth, windowHeight,
+            settings.FrameThickness, settings.CornerRadius, settings.EdgeGap, HoleDiameter / 2);
+
+    private static void ApplyFrameLayout(System.Windows.Shapes.Path path, FrameLayout layout)
+    {
+        path.Data = layout.Geometry;
+        if (path.Effect is DropShadowEffect glow)
+        {
+            glow.BlurRadius = layout.BlurRadius;
+        }
     }
 
     private IntPtr HwndHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -1017,22 +1001,8 @@ Version {version}";
             Color = temperatureColor
         };
 
-        // Create frame geometry
-        double width = window.Width - 40;
-        double height = window.Height - 40;
-        const double frameThickness = 80;
-        const double outerRadius = 100;
-        const double innerRadius = 60;
-        
-        var outerRect = new RectangleGeometry(new Rect(0, 0, width, height), outerRadius, outerRadius);
-        var innerRect = new RectangleGeometry(
-            new Rect(frameThickness, frameThickness, 
-                    width - (frameThickness * 2), 
-                    height - (frameThickness * 2)), 
-            innerRadius, innerRadius);
-        
-        var frameGeometry = new CombinedGeometry(GeometryCombineMode.Exclude, outerRect, innerRect);
-        path.Data = frameGeometry;
+        var layout = CreateFrameLayout(window.Width, window.Height);
+        ApplyFrameLayout(path, layout);
 
         // Same layering as MainWindow.xaml: the outer grid takes brightness and the hover
         // mask, the inner grid caches the blurred glow so those changes don't re-blur it.
@@ -1042,25 +1012,14 @@ Version {version}";
         grid.Opacity = currentOpacity;
         window.Content = grid;
 
-        // Calculate geometry data for hole punch
-        double pathOffsetX = (window.Width - width) / 2.0;
-        double pathOffsetY = (window.Height - height) / 2.0;
-        
-        double holeRadius = HoleDiameter / 2.0;
-        var frameOuterRect = new Rect(pathOffsetX - holeRadius, pathOffsetY - holeRadius, width + holeRadius * 2, height + holeRadius * 2);
-        var frameInnerRect = new Rect(pathOffsetX + frameThickness + holeRadius, pathOffsetY + frameThickness + holeRadius, width - (frameThickness * 2) - holeRadius * 2, height - (frameThickness * 2) - holeRadius * 2);
-
         var ctx = new MonitorWindowContext
         {
             Window = window,
             Screen = screen,
             BorderPath = path,
             GlowHost = grid,
-            BaseGeometry = frameGeometry,
-            FrameOuterRect = frameOuterRect,
-            FrameInnerRect = frameInnerRect,
-            PathOffsetX = pathOffsetX,
-            PathOffsetY = pathOffsetY,
+            FrameOuterRect = layout.OuterHoverRect,
+            FrameInnerRect = layout.InnerHoverRect,
             DpiScaleX = screenDpiX, // Use calculated DPI for this screen
             DpiScaleY = screenDpiY
         };
@@ -1124,31 +1083,10 @@ Version {version}";
 
     private void UpdateMonitorGeometry(MonitorWindowContext ctx)
     {
-        double width = ctx.Window.Width - 40;
-        double height = ctx.Window.Height - 40;
-        const double frameThickness = 80;
-        const double outerRadius = 100;
-        const double innerRadius = 60;
-        
-        var outerRect = new RectangleGeometry(new Rect(0, 0, width, height), outerRadius, outerRadius);
-        var innerRect = new RectangleGeometry(
-            new Rect(frameThickness, frameThickness, 
-                    width - (frameThickness * 2), 
-                    height - (frameThickness * 2)), 
-            innerRadius, innerRadius);
-        
-        var frameGeometry = new CombinedGeometry(GeometryCombineMode.Exclude, outerRect, innerRect);
-        
-        ctx.BaseGeometry = frameGeometry;
-        ctx.BorderPath.Data = frameGeometry;
-        
-        ctx.PathOffsetX = (ctx.Window.Width - width) / 2.0;
-        ctx.PathOffsetY = (ctx.Window.Height - height) / 2.0;
-        
-        double holeRadius = HoleDiameter / 2.0;
-        
-        ctx.FrameOuterRect = new Rect(ctx.PathOffsetX - holeRadius, ctx.PathOffsetY - holeRadius, width + holeRadius * 2, height + holeRadius * 2);
-        ctx.FrameInnerRect = new Rect(ctx.PathOffsetX + frameThickness + holeRadius, ctx.PathOffsetY + frameThickness + holeRadius, width - (frameThickness * 2) - holeRadius * 2, height - (frameThickness * 2) - holeRadius * 2);
+        var layout = CreateFrameLayout(ctx.Window.Width, ctx.Window.Height);
+        ApplyFrameLayout(ctx.BorderPath, layout);
+        ctx.FrameOuterRect = layout.OuterHoverRect;
+        ctx.FrameInnerRect = layout.InnerHoverRect;
         RenderReveals(force: true);
     }
 
@@ -1195,6 +1133,31 @@ Version {version}";
     public double GetBrightness() => currentOpacity;
 
     public double GetColorTemperature() => _colorTemperature;
+
+    public double GetFrameThickness() => settings.FrameThickness;
+
+    public double GetCornerRadius() => settings.CornerRadius;
+
+    public double GetEdgeGap() => settings.EdgeGap;
+
+    public void SetFrameShape(double thickness, double cornerRadius, double edgeGap, bool save = true)
+    {
+        settings.FrameThickness = thickness;
+        settings.CornerRadius = cornerRadius;
+        settings.EdgeGap = edgeGap;
+        settings.Normalize();
+
+        CreateFrameGeometry();
+        foreach (var ctx in additionalMonitorWindows)
+        {
+            UpdateMonitorGeometry(ctx);
+        }
+
+        if (save)
+        {
+            settings.Save();
+        }
+    }
 
     public void SaveAppearanceSettings()
     {
@@ -1449,11 +1412,8 @@ Version {version}";
         public Screen Screen { get; set; } = null!;
         public System.Windows.Shapes.Path BorderPath { get; set; } = null!;
         public System.Windows.Controls.Grid GlowHost { get; set; } = null!;
-        public Geometry BaseGeometry { get; set; } = null!;
         public Rect FrameOuterRect { get; set; }
         public Rect FrameInnerRect { get; set; }
-        public double PathOffsetX { get; set; }
-        public double PathOffsetY { get; set; }
         public double DpiScaleX { get; set; } = 1.0;
         public double DpiScaleY { get; set; } = 1.0;
     }

@@ -135,6 +135,118 @@
                     </Grid>
                 </Border>
 
+                <!-- Frame Shape -->
+                <Border
+                    Margin="0,0,0,12"
+                    Padding="16"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Grid.Row="0"
+                            Grid.ColumnSpan="3"
+                            FontWeight="SemiBold"
+                            Text="🔲 Frame Shape" />
+                        <TextBlock
+                            Grid.Row="1"
+                            Grid.Column="0"
+                            Margin="0,8,12,0"
+                            VerticalAlignment="Center"
+                            Text="Width" />
+                        <Slider
+                            x:Name="FrameThicknessSlider"
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            Margin="0,8,12,0"
+                            AutomationProperties.Name="Width"
+                            IsSnapToTickEnabled="True"
+                            LargeChange="10"
+                            Maximum="150"
+                            Minimum="10"
+                            SmallChange="1"
+                            TickFrequency="1"
+                            ValueChanged="FrameShapeSlider_ValueChanged"
+                            Thumb.DragCompleted="FrameShapeSlider_DragCompleted" />
+                        <TextBlock
+                            x:Name="FrameThicknessValueText"
+                            Grid.Row="1"
+                            Grid.Column="2"
+                            Margin="0,8,0,0"
+                            MinWidth="44"
+                            TextAlignment="Right"
+                            VerticalAlignment="Center" />
+                        <TextBlock
+                            Grid.Row="2"
+                            Grid.Column="0"
+                            Margin="0,8,12,0"
+                            VerticalAlignment="Center"
+                            Text="Corner radius" />
+                        <Slider
+                            x:Name="CornerRadiusSlider"
+                            Grid.Row="2"
+                            Grid.Column="1"
+                            Margin="0,8,12,0"
+                            AutomationProperties.Name="Corner radius"
+                            IsSnapToTickEnabled="True"
+                            LargeChange="10"
+                            Maximum="200"
+                            Minimum="0"
+                            SmallChange="1"
+                            TickFrequency="1"
+                            ValueChanged="FrameShapeSlider_ValueChanged"
+                            Thumb.DragCompleted="FrameShapeSlider_DragCompleted" />
+                        <TextBlock
+                            x:Name="CornerRadiusValueText"
+                            Grid.Row="2"
+                            Grid.Column="2"
+                            Margin="0,8,0,0"
+                            MinWidth="44"
+                            TextAlignment="Right"
+                            VerticalAlignment="Center" />
+                        <TextBlock
+                            Grid.Row="3"
+                            Grid.Column="0"
+                            Margin="0,8,12,0"
+                            VerticalAlignment="Center"
+                            Text="Gap from edge" />
+                        <Slider
+                            x:Name="EdgeGapSlider"
+                            Grid.Row="3"
+                            Grid.Column="1"
+                            Margin="0,8,12,0"
+                            AutomationProperties.Name="Gap from edge"
+                            IsSnapToTickEnabled="True"
+                            LargeChange="10"
+                            Maximum="100"
+                            Minimum="0"
+                            SmallChange="1"
+                            TickFrequency="1"
+                            ValueChanged="FrameShapeSlider_ValueChanged"
+                            Thumb.DragCompleted="FrameShapeSlider_DragCompleted" />
+                        <TextBlock
+                            x:Name="EdgeGapValueText"
+                            Grid.Row="3"
+                            Grid.Column="2"
+                            Margin="0,8,0,0"
+                            MinWidth="44"
+                            TextAlignment="Right"
+                            VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+
                 <!-- Typing Reveal -->
                 <Border
                     Margin="0,0,0,12"
